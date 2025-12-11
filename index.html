@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Event 報銷申請系統</title>
+  <style>
+    :root { 
+      color-scheme: light; 
+      --bg:#f5f6fa; 
+      --card:#fff; 
+      --border:#e0e3eb; 
+      --text:#222; 
+      --muted:#5c6370; 
+      --primary:#4f46e5; 
+      --primary-weak:#eef2ff; 
+      --danger:#b91c1c; 
+      --success:#16a34a;
+      --warning:#f59e0b;
+    }
+    *{box-sizing:border-box;} 
+    body{
+      margin:0;
+      font-family:"Inter",system-ui,-apple-system,"Microsoft JhengHei",sans-serif;
+      background:var(--bg);
+      color:var(--text);
+      padding:16px;
+    }
+    .container{max-width:1200px;margin:0 auto;}
+    h1{margin:0 0 8px 0;font-size:24px;} 
+    h2{margin:0 0 12px 0;font-size:18px;} 
+    .nav{display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;}
+    .nav a{color:var(--primary);text-decoration:none;padding:8px 12px;border-radius:6px;background:var(--primary-weak);}
+    .nav a.active{background:var(--primary);color:#fff;}
+    .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,0.05);}
+    label{display:block;font-weight:600;margin-bottom:6px;font-size:14px;} 
+    input,select,textarea{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:14px;font-family:inherit;}
+    input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary);}
+    textarea{min-height:80px;resize:vertical;} 
+    .row{display:flex;gap:12px;flex-wrap:wrap;} 
+    .row>div{flex:1;min-width:150px;}
+    .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;} 
+    button{border:none;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer;font-size:14px;transition:opacity 0.2s;}
+    button:hover{opacity:0.9;}
+    button:disabled{opacity:0.5;cursor:not-allowed;}
+    .primary{background:var(--primary);color:#fff;} 
+    .secondary{background:var(--primary-weak);color:var(--primary);} 
+    .danger{background:#fee2e2;color:var(--danger);}
+    table{width:100%;border-collapse:collapse;margin-top:12px;} 
+    th,td{padding:10px;border-bottom:1px solid var(--border);text-align:left;font-size:14px;}
+    th{background:var(--bg);font-weight:600;}
+    .muted{color:var(--muted);font-size:13px;} 
+    .status{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-size:12px;border:1px solid var(--border);margin:4px 4px 4px 0;}
+    .status-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);} 
+    .status.waiting .status-dot{background:var(--warning);} 
+    .status.done .status-dot{background:var(--success);} 
+    .status.todo .status-dot{background:var(--muted);}
+    .status.rejected .status-dot{background:var(--danger);}
+    .preview-img{max-width:100px;max-height:100px;border-radius:6px;object-fit:cover;border:1px solid var(--border);}
+    .risk-badge{display:inline-block;padding:4px 8px;border-radius:4px;font-size:12px;font-weight:600;margin-left:8px;}
+    .risk-low{background:#dcfce7;color:#166534;}
+    .risk-medium{background:#fef3c7;color:#92400e;}
+    .risk-high{background:#fee2e2;color:#991b1b;}
+    .upload-area{border:2px dashed var(--border);border-radius:8px;padding:20px;text-align:center;cursor:pointer;transition:all 0.2s;}
+    .upload-area:hover{border-color:var(--primary);background:var(--primary-weak);}
+    .upload-area.dragover{border-color:var(--primary);background:var(--primary-weak);}
+    .success-msg{background:#dcfce7;color:#166534;padding:12px;border-radius:8px;margin-top:12px;}
+    .error-msg{background:#fee2e2;color:#991b1b;padding:12px;border-radius:8px;margin-top:12px;}
+    @media (max-width: 768px) {
+      .row{flex-direction:column;}
+      .row>div{min-width:100%;}
+    }
+  </style>
+  <script>window.API_BASE = window.location.origin;</script>
+</head>
+<body>
+  <div class="container">
+    <h1>Event 報銷申請系統</h1>
+    <div class="nav">
+      <a href="index.html" class="active">📝 申請報銷</a>
+      <a href="dashboard.html">📊 審批儀表板</a>
+      <a href="my-expenses.html">📋 我的申請</a>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>申請人資訊</h2>
+        <div class="row">
+          <div><label>員工姓名 *</label><input id="employeeName" placeholder="Karen Chen" required /></div>
+          <div><label>部門 *</label><input id="department" placeholder="HR" required /></div>
+        </div>
+        <div class="row" style="margin-top:12px;">
+          <div><label>員工 Email *</label><input id="employeeEmail" type="email" placeholder="name@event.com" required /></div>
+          <div><label>直屬主管 Email *</label><input id="managerEmail" type="email" placeholder="manager@event.com" required /></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>審批流程</h2>
+        <div class="status waiting"><span class="status-dot"></span> 直屬主管：待審</div>
+        <div class="status todo"><span class="status-dot"></span> HR：待審</div>
+        <div class="status todo"><span class="status-dot"></span> 老闆：待審</div>
+        <div class="status todo"><span class="status-dot"></span> 財務：待支付</div>
+        <p class="muted" style="margin-top:12px;font-size:12px;">主管可透過 Email 連結直接審批，無需登入系統</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h2>費用明細</h2>
+      <div class="row">
+        <div><label>類別 *</label>
+          <select id="itemCategory" required>
+            <option value="">請選擇</option>
+            <option value="活動製作">活動製作（硬體搭建、AV設備、印刷輸出、道具製作）</option>
+            <option value="場地租賃">場地租賃（場地租金、水電費、場地保證金）</option>
+            <option value="行銷公關">行銷公關（廣告投放、KOL費用、媒體禮品）</option>
+            <option value="演藝人員/工讀">演藝人員/工讀（主持人、表演者、臨時工讀生）</option>
+            <option value="差旅交通">差旅交通（計程車、高鐵、機票、住宿）</option>
+            <option value="交際應酬">交際應酬（客戶餐敘、禮品）</option>
+            <option value="團隊聚餐">團隊聚餐（內部會議餐飲、慶功宴）</option>
+            <option value="辦公/軟體">辦公/軟體</option>
+            <option value="其他">其他</option>
+          </select>
+        </div>
+        <div><label>發生日期 *</label><input id="itemDate" type="date" required /></div>
+        <div><label>金額 (NTD) *</label><input id="itemAmount" type="number" min="0" step="0.01" placeholder="0.00" required /></div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <div><label>用途 / 說明 *</label><input id="itemNote" placeholder="例：與 ABC 客戶午餐" required /></div>
+        <div><label>專案代碼</label><input id="itemProjectCode" placeholder="PRJ-2024-OPS-01" /></div>
+      </div>
+      <div style="margin-top:12px;">
+        <label>發票/單據上傳（AI 自動識別）</label>
+        <div class="upload-area" id="uploadArea">
+          <p class="muted">點擊或拖放發票圖片<br>支援 JPG、PNG、PDF</p>
+          <input type="file" id="itemFile" accept="image/*,.pdf" style="display:none;" />
+        </div>
+        <div id="filePreview" style="margin-top:12px;"></div>
+        <div id="aiResult" style="margin-top:12px;"></div>
+      </div>
+      <div class="actions">
+        <button class="secondary" id="addItemBtn">➕ 新增一筆</button>
+        <button class="danger" id="clearItemsBtn">清空明細</button>
+      </div>
+      <table>
+        <thead><tr><th>類別</th><th>日期</th><th>金額</th><th>說明</th><th>風險</th><th>操作</th></tr></thead>
+        <tbody id="itemsTable"><tr class="muted"><td colspan="6" style="text-align:center;padding:20px;">尚未新增明細</td></tr></tbody>
+        <tfoot><tr><th colspan="2">合計</th><th id="totalCell" style="color:var(--primary);font-size:16px;">NT$ 0</th><th colspan="3"></th></tr></tfoot>
+      </table>
+    </div>
+
+    <div class="grid" style="margin-top:16px;">
+      <div class="card">
+        <h2>進階資訊</h2>
+        <label>專案 / 客戶代碼（選填）</label><input id="projectCode" placeholder="PRJ-2024-OPS-01" />
+        <label style="margin-top:12px;">招待與會名單（若為交際應酬類別）</label><textarea id="attendees" placeholder="列出內外部與會者、公司、職稱"></textarea>
+        <label style="margin-top:12px;">說明補充</label><textarea id="extraNote" placeholder="其他備註、差異原因、特殊核銷要求"></textarea>
+      </div>
+      <div class="card">
+        <h2>提交申請</h2>
+        <p class="muted">系統會自動進行風險評估，並發送審批通知給相關主管</p>
+        <div class="actions">
+          <button class="primary" id="submitBtn">✅ 提交申請</button>
+        </div>
+        <div id="submitResult"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const items = [];
+    let currentFile = null;
+    const table = document.getElementById("itemsTable");
+    const totalCell = document.getElementById("totalCell");
+    const API_BASE = window.API_BASE || window.location.origin;
+
+    // 文件上傳處理
+    const uploadArea = document.getElementById("uploadArea");
+    const fileInput = document.getElementById("itemFile");
+    const filePreview = document.getElementById("filePreview");
+    const aiResult = document.getElementById("aiResult");
+
+    uploadArea.addEventListener("click", () => fileInput.click());
+    uploadArea.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      uploadArea.classList.add("dragover");
+    });
+    uploadArea.addEventListener("dragleave", () => {
+      uploadArea.classList.remove("dragover");
+    });
+    uploadArea.addEventListener("drop", (e) => {
+      e.preventDefault();
+      uploadArea.classList.remove("dragover");
+      const files = e.dataTransfer.files;
+      if (files.length > 0) {
+        fileInput.files = files;
+        handleFileSelect(files[0]);
+      }
+    });
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files.length > 0) {
+        handleFileSelect(e.target.files[0]);
+      }
+    });
+
+    async function handleFileSelect(file) {
+      currentFile = file;
+      filePreview.innerHTML = `<p class="muted">已選擇：${file.name}</p>`;
+      if (file.type.startsWith("image/")) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          filePreview.innerHTML = `<img src="${e.target.result}" class="preview-img" alt="預覽" />`;
+        };
+        reader.readAsDataURL(file);
+      }
+      
+      // AI 識別
+      aiResult.innerHTML = '<p class="muted">🔍 AI 識別中...</p>';
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch(`${API_BASE}/api/ai/recognize`, {
+          method: "POST",
+          body: formData
+        });
+        const data = await res.json();
+        if (data.success) {
+          // 自動填入識別結果
+          if (data.date) document.getElementById("itemDate").value = data.date;
+          if (data.amount) document.getElementById("itemAmount").value = data.amount;
+          if (data.merchant) document.getElementById("itemNote").value = data.merchant;
+          if (data.category) document.getElementById("itemCategory").value = data.category;
+          
+          aiResult.innerHTML = `
+            <div class="success-msg">
+              ✅ AI 識別成功<br>
+              ${data.date ? `日期：${data.date}<br>` : ''}
+              ${data.amount ? `金額：NT$ ${data.amount}<br>` : ''}
+              ${data.merchant ? `商戶：${data.merchant}<br>` : ''}
+              ${data.category ? `類別：${data.category}` : ''}
+            </div>
+          `;
+        } else {
+          aiResult.innerHTML = `<p class="muted">⚠️ ${data.error || "無法識別，請手動填寫"}</p>`;
+        }
+      } catch (err) {
+        aiResult.innerHTML = `<p class="muted">⚠️ AI 識別服務暫時無法使用，請手動填寫</p>`;
+      }
+    }
+
+    function renderItems() {
+      table.innerHTML = "";
+      if (!items.length) {
+        const tr = document.createElement("tr");
+        tr.className = "muted";
+        tr.innerHTML = '<td colspan="6" style="text-align:center;padding:20px;">尚未新增明細</td>';
+        table.appendChild(tr);
+        totalCell.textContent = "NT$ 0";
+        return;
+      }
+      let total = 0;
+      items.forEach((item, idx) => {
+        total += item.amount;
+        const tr = document.createElement("tr");
+        const riskBadge = item.riskScore ? 
+          `<span class="risk-badge risk-${item.riskLevel || 'low'}">風險 ${item.riskScore}/100</span>` : '';
+        tr.innerHTML = `
+          <td>${item.category}</td>
+          <td>${item.date || "-"}</td>
+          <td>NT$ ${item.amount.toFixed(2)}</td>
+          <td>${item.note || "-"}</td>
+          <td>${riskBadge}</td>
+          <td><button class="danger" data-remove="${idx}" style="padding:4px 8px;font-size:12px;">刪除</button></td>
+        `;
+        table.appendChild(tr);
+      });
+      totalCell.textContent = `NT$ ${total.toFixed(2)}`;
+      table.querySelectorAll("button[data-remove]").forEach(btn => {
+        btn.addEventListener("click", e => {
+          const i = Number(e.target.dataset.remove);
+          items.splice(i, 1);
+          renderItems();
+        });
+      });
+    }
+
+    document.getElementById("addItemBtn").addEventListener("click", async () => {
+      const category = document.getElementById("itemCategory").value;
+      const date = document.getElementById("itemDate").value;
+      const amount = Number(document.getElementById("itemAmount").value);
+      const note = document.getElementById("itemNote").value.trim();
+      const projectCode = document.getElementById("itemProjectCode").value.trim();
+      
+      if (!category || !date || !amount || !note) {
+        alert("請填寫完整資訊（類別、日期、金額、說明）");
+        return;
+      }
+
+      // 風險評估
+      let riskScore = 0;
+      let riskLevel = "low";
+      try {
+        const res = await fetch(`${API_BASE}/api/risk/assess`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ category, date, amount, note })
+        });
+        const riskData = await res.json();
+        riskScore = riskData.score || 0;
+        riskLevel = riskData.level || "low";
+      } catch (err) {
+        console.error("風險評估失敗", err);
+      }
+
+      const item = { 
+        category, 
+        date, 
+        amount, 
+        note, 
+        projectCode,
+        riskScore,
+        riskLevel,
+        file: currentFile ? currentFile.name : null
+      };
+      
+      items.push(item);
+      renderItems();
+      
+      // 重置表單
+      document.getElementById("itemCategory").value = "";
+      document.getElementById("itemDate").value = "";
+      document.getElementById("itemAmount").value = "";
+      document.getElementById("itemNote").value = "";
+      document.getElementById("itemProjectCode").value = "";
+      fileInput.value = "";
+      filePreview.innerHTML = "";
+      aiResult.innerHTML = "";
+      currentFile = null;
+    });
+
+    document.getElementById("clearItemsBtn").addEventListener("click", () => {
+      if (confirm("確定要清空所有明細嗎？")) {
+        items.splice(0, items.length);
+        renderItems();
+      }
+    });
+
+    document.getElementById("submitBtn").addEventListener("click", async () => {
+      if (!items.length) {
+        alert("請至少新增一筆費用明細");
+        return;
+      }
+      
+      const employeeName = document.getElementById("employeeName").value.trim();
+      const department = document.getElementById("department").value.trim();
+      const employeeEmail = document.getElementById("employeeEmail").value.trim();
+      const managerEmail = document.getElementById("managerEmail").value.trim();
+      
+      if (!employeeName || !department || !employeeEmail || !managerEmail) {
+        alert("請填寫完整的申請人資訊");
+        return;
+      }
+
+      const submitBtn = document.getElementById("submitBtn");
+      const resultDiv = document.getElementById("submitResult");
+      submitBtn.disabled = true;
+      submitBtn.textContent = "提交中...";
+      resultDiv.innerHTML = "";
+
+      const payload = {
+        applicant: {
+          name: employeeName,
+          department: department,
+          email: employeeEmail,
+          managerEmail: managerEmail,
+        },
+        projectCode: document.getElementById("projectCode").value.trim(),
+        attendees: document.getElementById("attendees").value.trim(),
+        extraNote: document.getElementById("extraNote").value.trim(),
+        items: items.map(item => ({
+          category: item.category,
+          date: item.date,
+          amount: item.amount,
+          note: item.note,
+          projectCode: item.projectCode,
+          riskScore: item.riskScore,
+          riskLevel: item.riskLevel
+        })),
+        total: items.reduce((s, i) => s + i.amount, 0),
+        submittedAt: new Date().toISOString(),
+      };
+
+      try {
+        const res = await fetch(`${API_BASE}/api/expenses`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        
+        if (data.ok) {
+          resultDiv.innerHTML = `
+            <div class="success-msg">
+              ✅ 申請提交成功！<br>
+              申請編號：${data.id}<br>
+              已發送審批通知給直屬主管<br>
+              <a href="my-expenses.html" style="color:var(--primary);text-decoration:underline;">查看我的申請</a>
+            </div>
+          `;
+          // 重置表單
+          document.getElementById("employeeName").value = "";
+          document.getElementById("department").value = "";
+          document.getElementById("employeeEmail").value = "";
+          document.getElementById("managerEmail").value = "";
+          document.getElementById("projectCode").value = "";
+          document.getElementById("attendees").value = "";
+          document.getElementById("extraNote").value = "";
+          items.splice(0, items.length);
+          renderItems();
+        } else {
+          resultDiv.innerHTML = `<div class="error-msg">❌ 提交失敗：${data.error || "未知錯誤"}</div>`;
+        }
+      } catch (err) {
+        resultDiv.innerHTML = `<div class="error-msg">❌ 提交失敗：${err.message}</div>`;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "✅ 提交申請";
+      }
+    });
+
+    renderItems();
+  </script>
+</body>
+</html>

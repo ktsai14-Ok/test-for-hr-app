@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>審批詳情 - Event 報銷系統</title>
+  <style>
+    :root { 
+      color-scheme: light; 
+      --bg:#f5f6fa; 
+      --card:#fff; 
+      --border:#e0e3eb; 
+      --text:#222; 
+      --muted:#5c6370; 
+      --primary:#4f46e5; 
+      --primary-weak:#eef2ff; 
+      --danger:#b91c1c; 
+      --success:#16a34a;
+      --warning:#f59e0b;
+    }
+    *{box-sizing:border-box;} 
+    body{
+      margin:0;
+      font-family:"Inter",system-ui,-apple-system,"Microsoft JhengHei",sans-serif;
+      background:var(--bg);
+      color:var(--text);
+      padding:16px;
+    }
+    .container{max-width:1000px;margin:0 auto;}
+    h1{margin:0 0 8px 0;font-size:24px;} 
+    h2{margin:0 0 12px 0;font-size:18px;} 
+    .nav{display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;}
+    .nav a{color:var(--primary);text-decoration:none;padding:8px 12px;border-radius:6px;background:var(--primary-weak);}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,0.05);margin-bottom:16px;}
+    .info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:16px;}
+    .info-item label{display:block;color:var(--muted);font-size:12px;margin-bottom:4px;}
+    .info-item div{font-size:14px;font-weight:600;}
+    .status-badge{display:inline-block;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;}
+    .status-pending{background:#fef3c7;color:#92400e;}
+    .status-approved{background:#dcfce7;color:#166534;}
+    .status-rejected{background:#fee2e2;color:#991b1b;}
+    .status-completed{background:#dbeafe;color:#1e40af;}
+    table{width:100%;border-collapse:collapse;margin-top:12px;} 
+    th,td{padding:10px;border-bottom:1px solid var(--border);text-align:left;font-size:14px;}
+    th{background:var(--bg);font-weight:600;}
+    .risk-badge{display:inline-block;padding:4px 8px;border-radius:4px;font-size:11px;font-weight:600;margin-left:8px;}
+    .risk-low{background:#dcfce7;color:#166534;}
+    .risk-medium{background:#fef3c7;color:#92400e;}
+    .risk-high{background:#fee2e2;color:#991b1b;}
+    .progress{display:flex;gap:8px;margin:16px 0;flex-wrap:wrap;}
+    .progress-step{flex:1;min-width:120px;padding:12px;background:var(--bg);border-radius:6px;text-align:center;font-size:13px;}
+    .progress-step.active{background:var(--primary-weak);color:var(--primary);font-weight:600;border:2px solid var(--primary);}
+    .progress-step.done{background:#dcfce7;color:#166534;}
+    .progress-step.rejected{background:#fee2e2;color:#991b1b;}
+    .approval-actions{display:flex;gap:12px;margin-top:20px;flex-wrap:wrap;}
+    button{border:none;border-radius:6px;padding:10px 20px;font-weight:600;cursor:pointer;font-size:14px;transition:opacity 0.2s;}
+    button:hover{opacity:0.9;}
+    .btn-approve{background:#dcfce7;color:#166534;}
+    .btn-reject{background:#fee2e2;color:#991b1b;}
+    .btn-back{background:var(--primary-weak);color:var(--primary);}
+    .muted{color:var(--muted);font-size:13px;}
+    .empty-state{text-align:center;padding:40px;color:var(--muted);}
+    textarea{width:100%;padding:10px;border:1px solid var(--border);border-radius:6px;font-size:14px;font-family:inherit;margin-top:8px;min-height:80px;}
+    .history-item{padding:12px;background:var(--bg);border-radius:6px;margin-bottom:8px;font-size:13px;}
+    .history-item strong{color:var(--primary);}
+  </style>
+  <script>window.API_BASE = window.location.origin;</script>
+</head>
+<body>
+  <div class="container">
+    <h1>審批詳情</h1>
+    <div class="nav">
+      <a href="index.html">📝 申請報銷</a>
+      <a href="dashboard.html">📊 審批儀表板</a>
+      <a href="my-expenses.html">📋 我的申請</a>
+    </div>
+
+    <div id="expenseDetail" class="empty-state">載入中...</div>
+  </div>
+
+  <script>
+    const API_BASE = window.API_BASE || window.location.origin;
+    const urlParams = new URLSearchParams(window.location.search);
+    const expenseId = urlParams.get("id");
+    const role = urlParams.get("role") || "manager";
+
+    async function loadExpenseDetail() {
+      if (!expenseId) {
+        document.getElementById("expenseDetail").innerHTML = `<div class="empty-state">缺少申請編號</div>`;
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/api/expenses`);
+        const expenses = await res.json();
+        const exp = expenses.find(e => e.id === expenseId);
+        
+        if (!exp) {
+          document.getElementById("expenseDetail").innerHTML = `<div class="empty-state">找不到該申請</div>`;
+          return;
+        }
+
+        renderExpenseDetail(exp);
+      } catch (err) {
+        document.getElementById("expenseDetail").innerHTML = `<div class="empty-state">載入失敗：${err.message}</div>`;
+      }
+    }
+
+    function renderExpenseDetail(exp) {
+      let statusClass = "status-pending";
+      let statusText = "審批中";
+      if (exp.status === "rejected") {
+        statusClass = "status-rejected";
+        statusText = "已拒絕";
+      } else if (exp.status === "approved" && exp.stage === "finance") {
+        statusClass = "status-completed";
+        statusText = "待支付";
+      } else if (exp.status === "approved") {
+        statusClass = "status-approved";
+        statusText = "已通過";
+      }
+
+      const steps = [
+        { role: "manager", name: "直屬主管" },
+        { role: "hr", name: "HR" },
+        { role: "boss", name: "老闆" },
+        { role: "finance", name: "財務" }
+      ];
+
+      const progressHtml = steps.map(step => {
+        const approval = exp.approvals.find(a => a.role === step.role);
+        let className = "";
+        if (approval?.status === "approved") className = "done";
+        else if (approval?.status === "rejected") className = "rejected";
+        else if (exp.stage === step.role) className = "active";
+        
+        return `<div class="progress-step ${className}">${step.name}</div>`;
+      }).join("");
+
+      const approval = exp.approvals.find(a => a.role === role);
+      const canApprove = approval && approval.status === "pending" && exp.stage === role;
+
+      const historyHtml = exp.approvals.map(approval => {
+        if (!approval.history.length) return "";
+        return approval.history.map(h => `
+          <div class="history-item">
+            <strong>${getRoleName(approval.role)}</strong> - 
+            ${h.decision === "approve" ? "✅ 通過" : "❌ 拒絕"} - 
+            ${new Date(h.at).toLocaleString("zh-TW")}
+            ${h.comment ? `<br><span class="muted">${h.comment}</span>` : ''}
+          </div>
+        `).join("");
+      }).join("");
+
+      const html = `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:16px;">
+            <h2>${exp.id}</h2>
+            <span class="status-badge ${statusClass}">${statusText}</span>
+          </div>
+          
+          <div class="info-grid">
+            <div class="info-item">
+              <label>申請人</label>
+              <div>${exp.applicant.name}</div>
+            </div>
+            <div class="info-item">
+              <label>部門</label>
+              <div>${exp.applicant.department}</div>
+            </div>
+            <div class="info-item">
+              <label>Email</label>
+              <div class="muted">${exp.applicant.email}</div>
+            </div>
+            <div class="info-item">
+              <label>申請時間</label>
+              <div class="muted">${new Date(exp.submittedAt).toLocaleString("zh-TW")}</div>
+            </div>
+            ${exp.projectCode ? `
+            <div class="info-item">
+              <label>專案代碼</label>
+              <div>${exp.projectCode}</div>
+            </div>
+            ` : ''}
+            <div class="info-item">
+              <label>總金額</label>
+              <div style="font-size:20px;color:var(--primary);font-weight:700;">NT$ ${exp.total.toLocaleString()}</div>
+            </div>
+          </div>
+
+          <div class="progress">${progressHtml}</div>
+        </div>
+
+        <div class="card">
+          <h2>費用明細</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>類別</th>
+                <th>日期</th>
+                <th>金額</th>
+                <th>說明</th>
+                <th>風險</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${exp.items.map(item => {
+                const riskLevel = item.riskLevel || (item.riskScore > 70 ? "high" : item.riskScore > 40 ? "medium" : "low");
+                const riskBadge = item.riskScore ? `<span class="risk-badge risk-${riskLevel}">${item.riskScore}</span>` : "";
+                return `
+                  <tr>
+                    <td>${item.category}</td>
+                    <td>${item.date || "-"}</td>
+                    <td><strong>NT$ ${item.amount.toFixed(2)}</strong></td>
+                    <td>${item.note || "-"}</td>
+                    <td>${riskBadge}</td>
+                  </tr>
+                `;
+              }).join("")}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th colspan="2">合計</th>
+                <th style="font-size:16px;color:var(--primary);">NT$ ${exp.total.toLocaleString()}</th>
+                <th colspan="2"></th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        ${exp.attendees || exp.extraNote ? `
+        <div class="card">
+          <h2>補充資訊</h2>
+          ${exp.attendees ? `<div style="margin-bottom:12px;"><strong>招待與會名單：</strong><div class="muted" style="margin-top:4px;">${exp.attendees}</div></div>` : ''}
+          ${exp.extraNote ? `<div><strong>說明補充：</strong><div class="muted" style="margin-top:4px;">${exp.extraNote}</div></div>` : ''}
+        </div>
+        ` : ''}
+
+        ${historyHtml ? `
+        <div class="card">
+          <h2>審批歷史</h2>
+          ${historyHtml}
+        </div>
+        ` : ''}
+
+        ${canApprove ? `
+        <div class="card">
+          <h2>審批操作</h2>
+          <label>審批意見（選填）</label>
+          <textarea id="approvalComment" placeholder="請輸入審批意見..."></textarea>
+          <div class="approval-actions">
+            <button class="btn-approve" onclick="submitApproval('approve')">✅ 通過</button>
+            <button class="btn-reject" onclick="submitApproval('reject')">❌ 拒絕</button>
+            <button class="btn-back" onclick="window.history.back()">返回</button>
+          </div>
+        </div>
+        ` : `
+        <div class="card">
+          <button class="btn-back" onclick="window.history.back()">返回</button>
+        </div>
+        `}
+      `;
+
+      document.getElementById("expenseDetail").innerHTML = html;
+    }
+
+    function getRoleName(role) {
+      const names = {
+        manager: "直屬主管",
+        hr: "HR",
+        boss: "老闆",
+        finance: "財務"
+      };
+      return names[role] || role;
+    }
+
+    async function submitApproval(decision) {
+      const comment = document.getElementById("approvalComment")?.value || "";
+      
+      if (decision === "reject" && !comment) {
+        const comment = prompt("請輸入拒絕原因：");
+        if (!comment) return;
+        document.getElementById("approvalComment").value = comment;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/api/expenses/${expenseId}/approve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ 
+            role, 
+            decision, 
+            comment: document.getElementById("approvalComment")?.value || "" 
+          })
+        });
+        const data = await res.json();
+        
+        if (data.ok) {
+          alert(decision === "approve" ? "審批通過！" : "已拒絕申請");
+          loadExpenseDetail();
+        } else {
+          alert(`操作失敗：${data.error}`);
+        }
+      } catch (err) {
+        alert(`操作失敗：${err.message}`);
+      }
+    }
+
+    loadExpenseDetail();
+  </script>
+</body>
+</html>
+

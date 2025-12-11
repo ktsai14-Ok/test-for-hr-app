@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>我的申請 - Event 報銷系統</title>
+  <style>
+    :root { 
+      color-scheme: light; 
+      --bg:#f5f6fa; 
+      --card:#fff; 
+      --border:#e0e3eb; 
+      --text:#222; 
+      --muted:#5c6370; 
+      --primary:#4f46e5; 
+      --primary-weak:#eef2ff; 
+      --danger:#b91c1c; 
+      --success:#16a34a;
+      --warning:#f59e0b;
+    }
+    *{box-sizing:border-box;} 
+    body{
+      margin:0;
+      font-family:"Inter",system-ui,-apple-system,"Microsoft JhengHei",sans-serif;
+      background:var(--bg);
+      color:var(--text);
+      padding:16px;
+    }
+    .container{max-width:1200px;margin:0 auto;}
+    h1{margin:0 0 8px 0;font-size:24px;} 
+    .nav{display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;}
+    .nav a{color:var(--primary);text-decoration:none;padding:8px 12px;border-radius:6px;background:var(--primary-weak);}
+    .nav a.active{background:var(--primary);color:#fff;}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,0.05);margin-bottom:16px;}
+    .expense-item{border-bottom:1px solid var(--border);padding:16px 0;}
+    .expense-item:last-child{border-bottom:none;}
+    .expense-header{display:flex;justify-content:space-between;align-items:start;flex-wrap:wrap;gap:12px;margin-bottom:12px;}
+    .expense-title{font-size:18px;font-weight:600;color:var(--primary);}
+    .expense-meta{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:8px;}
+    .status-badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;}
+    .status-pending{background:#fef3c7;color:#92400e;}
+    .status-approved{background:#dcfce7;color:#166534;}
+    .status-rejected{background:#fee2e2;color:#991b1b;}
+    .status-completed{background:#dbeafe;color:#1e40af;}
+    .progress{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;}
+    .progress-step{flex:1;min-width:120px;padding:8px;background:var(--bg);border-radius:6px;text-align:center;font-size:12px;}
+    .progress-step.active{background:var(--primary-weak);color:var(--primary);font-weight:600;}
+    .progress-step.done{background:#dcfce7;color:#166534;}
+    .progress-step.rejected{background:#fee2e2;color:#991b1b;}
+    .muted{color:var(--muted);font-size:13px;}
+    .empty-state{text-align:center;padding:40px;color:var(--muted);}
+    .filters{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;}
+    .filters select,.filters input{padding:8px 12px;border:1px solid var(--border);border-radius:6px;font-size:14px;}
+    button{border:none;border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer;font-size:13px;background:var(--primary-weak);color:var(--primary);}
+  </style>
+  <script>window.API_BASE = window.location.origin;</script>
+</head>
+<body>
+  <div class="container">
+    <h1>我的申請</h1>
+    <div class="nav">
+      <a href="index.html">📝 申請報銷</a>
+      <a href="dashboard.html">📊 審批儀表板</a>
+      <a href="my-expenses.html" class="active">📋 我的申請</a>
+    </div>
+
+    <div class="filters">
+      <label>狀態：</label>
+      <select id="statusFilter">
+        <option value="">全部</option>
+        <option value="pending">審批中</option>
+        <option value="approved">已通過</option>
+        <option value="rejected">已拒絕</option>
+        <option value="completed">待支付</option>
+      </select>
+      <label>搜尋：</label>
+      <input type="text" id="searchInput" placeholder="申請編號..." style="flex:1;max-width:300px;" />
+      <button onclick="loadMyExpenses()">🔍 搜尋</button>
+    </div>
+
+    <div class="card">
+      <div id="expensesList">
+        <div class="empty-state">載入中...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = window.API_BASE || window.location.origin;
+    let myEmail = ""; // 可從登入狀態取得
+
+    // 從 URL 參數或 localStorage 取得 email
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get("email")) {
+      myEmail = urlParams.get("email");
+      localStorage.setItem("userEmail", myEmail);
+    } else {
+      myEmail = localStorage.getItem("userEmail") || prompt("請輸入您的 Email：");
+      if (myEmail) localStorage.setItem("userEmail", myEmail);
+    }
+
+    async function loadMyExpenses() {
+      if (!myEmail) {
+        document.getElementById("expensesList").innerHTML = `<div class="empty-state">請先輸入 Email</div>`;
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/api/expenses`);
+        const allExpenses = await res.json();
+        const myExpenses = allExpenses.filter(exp => exp.applicant.email === myEmail);
+        
+        const statusFilter = document.getElementById("statusFilter").value;
+        const search = document.getElementById("searchInput").value.toLowerCase();
+        
+        let filtered = myExpenses.filter(exp => {
+          if (statusFilter === "pending" && exp.status !== "pending") return false;
+          if (statusFilter === "approved" && (exp.status !== "approved" || exp.stage === "finance")) return false;
+          if (statusFilter === "rejected" && exp.status !== "rejected") return false;
+          if (statusFilter === "completed" && (exp.status !== "approved" || exp.stage !== "finance")) return false;
+          if (search && !exp.id.toLowerCase().includes(search)) return false;
+          return true;
+        });
+
+        renderExpenses(filtered);
+      } catch (err) {
+        document.getElementById("expensesList").innerHTML = `<div class="empty-state">載入失敗：${err.message}</div>`;
+      }
+    }
+
+    function renderExpenses(expenses) {
+      if (!expenses.length) {
+        document.getElementById("expensesList").innerHTML = `<div class="empty-state">沒有符合條件的申請</div>`;
+        return;
+      }
+
+      const html = expenses.map(exp => {
+        let statusClass = "status-pending";
+        let statusText = "審批中";
+        if (exp.status === "rejected") {
+          statusClass = "status-rejected";
+          statusText = "已拒絕";
+        } else if (exp.status === "approved" && exp.stage === "finance") {
+          statusClass = "status-completed";
+          statusText = "待支付";
+        } else if (exp.status === "approved") {
+          statusClass = "status-approved";
+          statusText = "已通過";
+        }
+
+        const steps = [
+          { role: "manager", name: "直屬主管" },
+          { role: "hr", name: "HR" },
+          { role: "boss", name: "老闆" },
+          { role: "finance", name: "財務" }
+        ];
+
+        const progressHtml = steps.map(step => {
+          const approval = exp.approvals.find(a => a.role === step.role);
+          let className = "";
+          if (approval?.status === "approved") className = "done";
+          else if (approval?.status === "rejected") className = "rejected";
+          else if (exp.stage === step.role) className = "active";
+          
+          return `<div class="progress-step ${className}">${step.name}</div>`;
+        }).join("");
+
+        return `
+          <div class="expense-item">
+            <div class="expense-header">
+              <div>
+                <div class="expense-title">${exp.id}</div>
+                <div class="expense-meta">
+                  <span>金額：<strong>NT$ ${exp.total.toLocaleString()}</strong></span>
+                  <span>申請時間：${new Date(exp.submittedAt).toLocaleString("zh-TW")}</span>
+                  ${exp.projectCode ? `<span>專案：${exp.projectCode}</span>` : ''}
+                </div>
+              </div>
+              <span class="status-badge ${statusClass}">${statusText}</span>
+            </div>
+            <div class="progress">${progressHtml}</div>
+            <div style="margin-top:12px;">
+              <button onclick="viewExpense('${exp.id}')">查看詳情</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("expensesList").innerHTML = html;
+    }
+
+    function viewExpense(id) {
+      window.location.href = `approve.html?id=${id}`;
+    }
+
+    document.getElementById("statusFilter").addEventListener("change", loadMyExpenses);
+    document.getElementById("searchInput").addEventListener("keypress", (e) => {
+      if (e.key === "Enter") loadMyExpenses();
+    });
+
+    loadMyExpenses();
+  </script>
+</body>
+</html>
+
